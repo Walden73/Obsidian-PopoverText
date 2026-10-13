@@ -1,0 +1,10 @@
+{
+  "id": "popovertext",
+  "name": "PopoverText",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Clic droit sur une sélection -> popover éditable en markdown, scalable, stocké en JSON, avec soulignement pointillé et aperçu au survol.",
+  "author": "FluXart Studio",
+  "authorUrl": "https://www.fluxart.fr",
+  "isDesktopOnly": false
+}

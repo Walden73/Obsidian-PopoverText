@@ -1,0 +1,382 @@
+/* ============================================================
+   PopoverText — Feuille de style
+   Auteur : FluXart Studio — www.fluxart.fr
+   ============================================================ */
+
+/* ---------- 1. Soulignement pointillé du texte annoté ---------- */
+
+.pt-annotated {
+  text-decoration: underline dotted 1.5px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+  cursor: help;
+  border-radius: 2px;
+  transition: background-color 120ms ease;
+}
+
+.pt-annotated:hover {
+  background-color: rgba(80, 160, 255, 0.18);
+}
+
+/* ---------- 2. Fenêtre de création / édition ---------- */
+
+.pt-window {
+  position: absolute;
+  z-index: var(--layer-popover, 1000);
+  width: 420px;
+  min-width: 240px;
+  min-height: 180px;
+  max-width: 90vw;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  font-size: var(--font-ui-small);
+  overflow: hidden;
+}
+
+.pt-window-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background-color: var(--background-primary-alt);
+  border-bottom: 1px solid var(--background-modifier-border);
+  cursor: grab;
+  user-select: none;
+  flex: 0 0 auto;
+}
+
+.pt-window-header:active {
+  cursor: grabbing;
+}
+
+.pt-window-title {
+  flex: 1 1 auto;
+  font-weight: 600;
+  font-size: var(--font-ui-small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pt-window-source {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pt-window-body {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px;
+  gap: 8px;
+}
+
+.pt-textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 90px;
+  padding: 8px;
+  resize: none;
+  font-family: var(--font-text);
+  color: var(--text-normal);
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  outline: none;
+  line-height: 1.5;
+  /* défilement à la souris + flèches clavier */
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.pt-textarea:focus {
+  border-color: var(--interactive-accent);
+}
+
+/* Barre d'outils (échelle + boutons) */
+.pt-window-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--background-modifier-border);
+  background-color: var(--background-primary-alt);
+}
+
+.pt-scale {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pt-scale-label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+
+.pt-scale input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 60px;
+  accent-color: var(--interactive-accent);
+  cursor: pointer;
+}
+
+.pt-scale-value {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+/* Poignée de redimensionnement */
+.pt-resize-handle {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  border-right: 2px solid var(--background-modifier-border-hover);
+  border-bottom: 2px solid var(--background-modifier-border-hover);
+  border-bottom-right-radius: 6px;
+  pointer-events: auto;
+}
+
+.pt-window.is-resizing .pt-textarea {
+  pointer-events: none;
+}
+
+/* ---------- 3. Boutons de validation ---------- */
+
+.pt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.pt-btn:hover {
+  transform: translateY(-1px);
+}
+
+.pt-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Bouton vert "encoche" */
+.pt-btn-ok {
+  background-color: #1f9d55;
+  border-color: #1b8a4b;
+  color: #ffffff;
+}
+
+.pt-btn-ok:hover {
+  background-color: #24b261;
+}
+
+/* Bouton rouge "croix" */
+.pt-btn-cancel {
+  background-color: #c0392b;
+  border-color: #a53124;
+  color: #ffffff;
+}
+
+.pt-btn-cancel:hover {
+  background-color: #d04436;
+}
+
+/* ---------- 4. Popover d'aperçu (survol) ---------- */
+
+.pt-preview {
+  position: absolute;
+  z-index: var(--layer-popover, 1000);
+  max-width: 380px;
+  max-height: 260px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+  overflow: hidden;
+  outline: none;
+  transition: opacity 600ms ease;
+  cursor: text;
+}
+
+.pt-preview.is-fading {
+  opacity: 0;
+}
+
+/* Édition en ligne : pas de fondu, pas de curseur texte sur le conteneur */
+.pt-preview.is-editing {
+  cursor: auto;
+  transition: none;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+  outline: 1px solid var(--interactive-accent);
+}
+
+/* Le bloc éditable garde exactement le fond et la couleur du popover.
+   Ces déclarations neutralisent toute mise en forme héritée, y compris
+   celle qu'Obsidian applique aux éléments [contenteditable]. */
+.pt-preview-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+  scrollbar-width: thin;
+  background-color: transparent;
+  background-image: none;
+  color: inherit;
+  box-shadow: none;
+}
+
+.pt-preview-body.is-editing {
+  cursor: text;
+  outline: none;
+  caret-color: var(--interactive-accent);
+}
+
+.pt-preview.is-inverted .pt-preview-body.is-editing {
+  caret-color: var(--background-primary);
+}
+
+/* Couleurs inversées : on échange le rôle du fond et du texte.
+   Thème clair → aperçu sombre ; thème sombre → aperçu clair. */
+.pt-preview.is-inverted {
+  background-color: var(--text-normal);
+  border-color: var(--text-muted);
+  color: var(--background-primary);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+}
+
+.pt-preview-body:empty::before {
+  content: "(popover vide)";
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.pt-preview.is-inverted .pt-preview-body:empty::before {
+  color: var(--text-faint);
+  opacity: 0.8;
+}
+
+/* ---------- 5. Réglages ---------- */
+
+.pt-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pt-settings-list {
+  margin-top: 6px;
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+}
+
+.pt-settings-item {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.pt-settings-item:last-child {
+  border-bottom: none;
+}
+
+.pt-settings-item-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pt-settings-item-title {
+  flex: 1 1 auto;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pt-settings-item-date {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pt-settings-item-body {
+  margin-top: 6px;
+  display: none;
+}
+
+.pt-settings-item.is-open .pt-settings-item-body {
+  display: block;
+}
+
+.pt-settings-content {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-family: var(--font-text);
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.pt-settings-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  align-items: center;
+}
+
+.pt-settings-link {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.pt-empty {
+  padding: 14px;
+  color: var(--text-muted);
+  text-align: center;
+}

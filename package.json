@@ -1,0 +1,10 @@
+{
+  "name": "obsidian-popover-text",
+  "version": "1.0.0",
+  "description": "PopoverText — Auteur : FluXart Studio (www.fluxart.fr)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "check": "node -e \"['main.js','storage.js','popover.js','annotations.js','settings.js'].forEach(f=>{new Function(require('fs').readFileSync(f,'utf8'));console.log('OK',f)})\""
+  }
+}
