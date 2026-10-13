@@ -3,14 +3,82 @@
  * Auteur : FluXart Studio — www.fluxart.fr
  *
  * PopoverWindow : fenêtre d'édition (markdown) déplaçable, redimensionnable,
- *                 avec échelle de texte et bouton vert / croix rouge.
+ *                 avec barre « Taille + Interligne » et bouton vert / croix rouge.
  * PopoverPreview : aperçu read-only affiché au survol d'un texte annoté,
  *                 avec disparition en fade-out après 2 s d'inactivité.
+ *                 Au clic, il passe en édition et la barre
+ *                 « Taille + Interligne » apparaît en bas.
  */
 
 const { setIcon } = require('obsidian');
+const PopoverStore = require('./storage');
 
 const FADE_DELAY = 2000; // ms avant le fade-out de l'aperçu
+
+const FMT = PopoverStore.FORMAT_LIMITS;
+
+function fontSizeLabel(v) {
+  return Math.round(v) + ' px';
+}
+
+function lineHeightLabel(v) {
+  return (Math.round(v * 10) / 10).toFixed(1);
+}
+
+/**
+ * Construit un couple « étiquette + curseur + valeur ».
+ * @returns {{set:(v:number)=>void}} met le curseur à jour sans relancer onInput
+ */
+function addRangeRow(parent, label, limits, value, toLabel, onInput) {
+  const group = parent.createDiv({ cls: 'pt-format-group' });
+  group.createSpan({ cls: 'pt-fmt-label', text: label });
+
+  const range = group.createEl('input', {
+    type: 'range',
+    attr: { min: String(limits.min), max: String(limits.max), step: String(limits.step) }
+  });
+  range.value = String(value);
+
+  const valueEl = group.createSpan({ cls: 'pt-fmt-value', text: toLabel(value) });
+
+  range.addEventListener('input', () => {
+    const v = parseFloat(range.value);
+    valueEl.setText(toLabel(v));
+    onInput(v);
+  });
+
+  return {
+    set(v) {
+      range.value = String(v);
+      valueEl.setText(toLabel(v));
+    }
+  };
+}
+
+/**
+ * Barre de mise en forme « Taille + Interligne ».
+ * @param {HTMLElement} parent
+ * @param {{fontSize:number,lineHeight:number}} style  valeurs affichées au départ
+ * @param {(key:'fontSize'|'lineHeight', v:number)=>void} onChange
+ * @returns {{update:(style:Object)=>void}}
+ */
+function makeFormatBar(parent, style, onChange) {
+  const size = addRangeRow(
+    parent, 'Taille', FMT.fontSize, style.fontSize, fontSizeLabel,
+    (v) => onChange('fontSize', v)
+  );
+  const lh = addRangeRow(
+    parent, 'Interligne', FMT.lineHeight, style.lineHeight, lineHeightLabel,
+    (v) => onChange('lineHeight', v)
+  );
+
+  return {
+    update(s) {
+      size.set(PopoverStore.clampFontSize(s.fontSize));
+      lh.set(PopoverStore.clampLineHeight(s.lineHeight));
+    }
+  };
+}
 
 /* ============================================================
    Utilitaires
@@ -93,15 +161,18 @@ module.exports.PopoverWindow = class PopoverWindow {
    * @param {Object} opts
    * @param {string} opts.title
    * @param {string} opts.subtitle
-   * @param {string} opts.content   contenu markdown initial
-   * @param {number} opts.scale     échelle initiale (0.5 – 2.5)
-   * @param {DOMRect} opts.anchor   rectangle d'ancrage
+   * @param {string} opts.content      contenu markdown initial
+   * @param {number} opts.fontSize     taille du texte en px (8 – 50)
+   * @param {number} opts.lineHeight   interligne, multiple de la taille (0.5 – 3)
+   * @param {DOMRect} opts.anchor      rectangle d'ancrage
    * @param {(value:string)=>void} opts.onConfirm
    * @param {()=>void} opts.onCancel
    */
   constructor(opts) {
     this.opts = opts;
-    this.scale = opts.scale || 1;
+    this.fontSize = PopoverStore.clampFontSize(opts.fontSize);
+    this.lineHeight = PopoverStore.clampLineHeight(opts.lineHeight);
+    this.formatBar = null;
     this.el = null;
     this.closed = false;
     this.build();
@@ -135,29 +206,24 @@ module.exports.PopoverWindow = class PopoverWindow {
       attr: { spellcheck: 'false', placeholder: 'Écrivez votre texte markdown…' }
     });
     this.textarea.value = o.content || '';
-    this.textarea.style.fontSize = 'calc(1em * ' + this.scale + ')';
+    this.applyStyle();
     // Défilement souris + flèches clavier : le textarea gère nativement,
     // on garantit juste un focus au clavier.
     this.textarea.addEventListener('keydown', (ev) => {
       ev.stopPropagation(); // évite les raccourcis Obsidian
     });
 
-    /* --- Pied : échelle + boutons --- */
+    /* --- Pied : taille + interligne, puis boutons --- */
     const footer = el.createDiv({ cls: 'pt-window-footer' });
 
-    const scaleBox = footer.createDiv({ cls: 'pt-scale' });
-    scaleBox.createSpan({ cls: 'pt-scale-label', text: 'Échelle' });
-    this.range = scaleBox.createEl('input', {
-      type: 'range',
-      attr: { min: '0.5', max: '2.5', step: '0.05' }
-    });
-    this.range.value = String(this.scale);
-    this.scaleValue = scaleBox.createSpan({ cls: 'pt-scale-value', text: Math.round(this.scale * 100) + '%' });
-    this.range.addEventListener('input', () => {
-      this.setScale(parseFloat(this.range.value));
+    this.formatBar = makeFormatBar(footer, { fontSize: this.fontSize, lineHeight: this.lineHeight }, (key, v) => {
+      if (key === 'fontSize') this.setFontSize(v);
+      else this.setLineHeight(v);
     });
 
-    const okBtn = footer.createEl('button', {
+    const btnRow = footer.createDiv({ cls: 'pt-btn-row' });
+
+    const okBtn = btnRow.createEl('button', {
       cls: 'pt-btn pt-btn-ok',
       attr: { type: 'button', title: 'Valider', 'aria-label': 'Valider' }
     });
@@ -168,7 +234,7 @@ module.exports.PopoverWindow = class PopoverWindow {
       o.onConfirm(value);
     });
 
-    const cancelBtn = footer.createEl('button', {
+    const cancelBtn = btnRow.createEl('button', {
       cls: 'pt-btn pt-btn-cancel',
       attr: { type: 'button', title: 'Annuler et fermer', 'aria-label': 'Annuler' }
     });
@@ -206,10 +272,21 @@ module.exports.PopoverWindow = class PopoverWindow {
     this.textarea.focus();
   }
 
-  setScale(v) {
-    this.scale = Math.max(0.5, Math.min(2.5, v));
-    this.textarea.style.fontSize = 'calc(1em * ' + this.scale + ')';
-    this.scaleValue.setText(Math.round(this.scale * 100) + '%');
+  /** Applique la taille et l'interligne courants à la zone de saisie. */
+  applyStyle() {
+    if (!this.textarea) return;
+    this.textarea.style.fontSize = this.fontSize + 'px';
+    this.textarea.style.lineHeight = String(this.lineHeight);
+  }
+
+  setFontSize(v) {
+    this.fontSize = PopoverStore.clampFontSize(v);
+    this.applyStyle();
+  }
+
+  setLineHeight(v) {
+    this.lineHeight = PopoverStore.clampLineHeight(v);
+    this.applyStyle();
   }
 
   close() {
@@ -228,12 +305,15 @@ module.exports.PopoverWindow = class PopoverWindow {
 module.exports.PopoverPreview = class PopoverPreview {
   /**
    * @param {Object} opts
-   * @param {(id:string, content:string)=>any} opts.onSave
+   * @param {()=>Object} opts.getSettings
+   *        réglages du plugin (valeurs par défaut de la mise en forme)
+   * @param {(id:string, content:string, style:{fontSize:number,lineHeight:number})=>any} opts.onSave
    *        appelé quand l'édition en ligne est validée
    */
   constructor(opts) {
     opts = opts || {};
     this.onSave = opts.onSave || null;
+    this.getSettings = opts.getSettings || (() => PopoverStore.defaultSettings());
 
     this.current = null; // { id, item, anchorEl, body }
     this.timer = null;
@@ -243,6 +323,12 @@ module.exports.PopoverPreview = class PopoverPreview {
     this.editing = false;   // édition en cours
     this._handlers = null;  // écouteurs posés pendant l'édition
     this.originalContent = null;
+
+    // Mise en forme affichée : { fontSize, lineHeight }
+    this.style = PopoverStore.resolveStyle(this.getSettings(), null);
+    this.originalStyle = null;
+    this.footer = null;     // barre Taille + Interligne, posée à l'édition
+    this.formatBar = null;
 
     // Clic ailleurs dans la page → disparition immédiate
     this._click = (ev) => {
@@ -284,19 +370,19 @@ module.exports.PopoverPreview = class PopoverPreview {
     // Corps : texte brut, sans en-tête ni titre
     const body = el.createDiv({ cls: 'pt-preview-body', text: item.content || '' });
 
-    // Même échelle que celle choisie dans la fenêtre d'édition
-    const scale = this.clamp(item.scale);
-    el.style.fontSize = 'calc(1em * ' + scale + ')';
-    body.style.fontSize = 'calc(1em * ' + scale + ')';
-
     // Empêche la propagation pour ne pas déclencher les raccourcis Obsidian
     body.addEventListener('keydown', (ev) => ev.stopPropagation());
 
     document.body.appendChild(el);
-    positionNear(el, anchorEl.getBoundingClientRect());
 
     this.el = el;
     this.current = { id: item.id, item: item, anchorEl: anchorEl, body: body };
+
+    // Même mise en forme que celle choisie à la création
+    this.style = this.styleOf(item);
+    this.applyStyle();
+
+    positionNear(el, anchorEl.getBoundingClientRect());
 
     // Clic dans le popover → édition en ligne
     el.addEventListener('click', (ev) => {
@@ -345,8 +431,13 @@ module.exports.PopoverPreview = class PopoverPreview {
     this.el.classList.remove('is-fading');
     body.classList.add('is-editing');
 
-    // Texte d'origine, pour pouvoir annuler
+    // Valeurs d'origine, pour pouvoir annuler
     this.originalContent = this.current.item.content || '';
+    this.style = this.styleOf(this.current.item);
+    this.originalStyle = Object.assign({}, this.style);
+
+    // La barre « Taille + Interligne » n'apparaît qu'en édition
+    this.buildFooter();
 
     const onKey = (ev) => {
       ev.stopPropagation(); // aucun raccourci Obsidian pendant la saisie
@@ -376,9 +467,16 @@ module.exports.PopoverPreview = class PopoverPreview {
       sel.addRange(range);
     };
 
-    // Perdre le focus valide l'édition
+    // Perdre le focus valide l'édition, sauf si le focus part dans la barre
+    // de curseurs : sans cette précaution, attraper un curseur validerait
+    // la saisie et retirerait la barre en plein geste.
     const onBlur = () => {
-      if (this.editing) this.commit();
+      if (!this.editing) return;
+      setTimeout(() => {
+        if (!this.editing) return;
+        if (this.footer && this.footer.contains(document.activeElement)) return;
+        this.commit();
+      }, 0);
     };
 
     body.addEventListener('keydown', onKey);
@@ -405,22 +503,32 @@ module.exports.PopoverPreview = class PopoverPreview {
     if (!this.editing) return;
     const value = this.readContent();
     const id = this.current ? this.current.id : null;
+    const style = Object.assign({}, this.style);
 
     this.stopEdit();
 
-    // L'affichage reflète immédiatement la saisie
+    // L'affichage reflète immédiatement la saisie et la mise en forme
     if (this.current && this.current.body) this.current.body.text = value;
-    if (this.current && this.current.item) this.current.item.content = value;
+    if (this.current && this.current.item) {
+      this.current.item.content = value;
+      this.current.item.fontSize = style.fontSize;
+      this.current.item.lineHeight = style.lineHeight;
+    }
+    this.style = style;
+    this.applyStyle();
 
-    if (id && this.onSave) this.onSave(id, value);
+    if (id && this.onSave) this.onSave(id, value, style);
   }
 
   /** Abandonne l'édition sans enregistrer. */
   cancel() {
     if (!this.editing) return;
     const value = this.originalContent;
+    const style = Object.assign({}, this.originalStyle);
     this.stopEdit();
     if (this.current && this.current.body) this.current.body.text = value;
+    this.style = style;
+    this.applyStyle();
     this.scheduleHide();
   }
 
@@ -430,6 +538,8 @@ module.exports.PopoverPreview = class PopoverPreview {
     // Les drapeaux tombent d'abord : le blur déclenché par le retrait de
     // l'attribut contenteditable ne doit pas relancer une validation.
     this.editing = false;
+
+    this.removeFooter();
 
     const h = this._handlers;
     this._handlers = null;
@@ -445,6 +555,7 @@ module.exports.PopoverPreview = class PopoverPreview {
 
     if (this.el) this.el.classList.remove('is-editing');
     this.originalContent = null;
+    this.originalStyle = null;
   }
 
   /** Met à jour le texte affiché après une sauvegarde externe. */
@@ -454,10 +565,46 @@ module.exports.PopoverPreview = class PopoverPreview {
     if (this.current.body) this.current.body.text = content;
   }
 
-  clamp(v) {
-    const n = typeof v === 'number' ? v : parseFloat(v);
-    if (!isFinite(n)) return 1;
-    return Math.max(0.5, Math.min(2.5, n));
+  /* ---------- Mise en forme (taille + interligne) ---------- */
+
+  /** Taille et interligne effectifs d'un popover. */
+  styleOf(item) {
+    return PopoverStore.resolveStyle(this.getSettings(), item);
+  }
+
+  /** Applique taille et interligne au bloc de texte affiché. */
+  applyStyle() {
+    const body = this.current && this.current.body;
+    if (!body || !this.style) return;
+    body.style.fontSize = this.style.fontSize + 'px';
+    body.style.lineHeight = String(this.style.lineHeight);
+  }
+
+  setFontSize(v) {
+    this.style = Object.assign({}, this.style, { fontSize: PopoverStore.clampFontSize(v) });
+    this.applyStyle();
+  }
+
+  setLineHeight(v) {
+    this.style = Object.assign({}, this.style, { lineHeight: PopoverStore.clampLineHeight(v) });
+    this.applyStyle();
+  }
+
+  /** Ajoute la barre « Taille + Interligne » en bas de l'aperçu. */
+  buildFooter() {
+    if (this.footer || !this.el) return;
+    const footer = this.el.createDiv({ cls: 'pt-preview-footer' });
+    this.formatBar = makeFormatBar(footer, this.style, (key, v) => {
+      if (key === 'fontSize') this.setFontSize(v);
+      else this.setLineHeight(v);
+    });
+    this.footer = footer;
+  }
+
+  removeFooter() {
+    if (this.footer && this.footer.parentNode) this.footer.parentNode.removeChild(this.footer);
+    this.footer = null;
+    this.formatBar = null;
   }
 
   /** Active ou désactive les couleurs inversées (appelé par les réglages). */

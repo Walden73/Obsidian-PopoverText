@@ -8,10 +8,29 @@
  */
 
 const FILE_NAME = 'popovers.json';
-const DATA_VERSION = 2;
+const DATA_VERSION = 3;
+
+/* Mise en forme : taille en pixels, interligne en multiple de la taille. */
+const DEFAULT_FONT_SIZE = 13;
+const DEFAULT_LINE_HEIGHT = 1.5;
+
+const FONT_SIZE_MIN = 8;
+const FONT_SIZE_MAX = 50;
+const LINE_HEIGHT_MIN = 0.5;
+const LINE_HEIGHT_MAX = 3;
+
+/* Bornes + pas des curseurs et des steppers (partagées avec l'interface). */
+const FORMAT_LIMITS = {
+  fontSize: { min: FONT_SIZE_MIN, max: FONT_SIZE_MAX, step: 1 },
+  lineHeight: { min: LINE_HEIGHT_MIN, max: LINE_HEIGHT_MAX, step: 0.1 }
+};
 
 function defaultSettings() {
-  return { invertedColors: false };
+  return {
+    invertedColors: false,
+    defaultFontSize: DEFAULT_FONT_SIZE,
+    defaultLineHeight: DEFAULT_LINE_HEIGHT
+  };
 }
 
 function emptyData() {
@@ -27,11 +46,63 @@ function emptyData() {
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 2.5;
 
-/** Borne l'échelle et renvoie une valeur exploitable. */
+/** Borne l'échelle et renvoie une valeur exploitable.
+ *  N'est plus qu'une valeur héritée : les popovers enregistrés avant
+ *  l'apparition de « Taille / Interligne » la portent encore. */
 function clampScale(v) {
   const n = typeof v === 'number' ? v : parseFloat(v);
   if (!isFinite(n)) return 1;
   return Math.max(SCALE_MIN, Math.min(SCALE_MAX, n));
+}
+
+/** Nombre exploitable, ou valeur de repli. */
+function num(v, fallback) {
+  const n = typeof v === 'number' ? v : parseFloat(v);
+  return isFinite(n) ? n : fallback;
+}
+
+function clampFontSize(v) {
+  return Math.round(Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, num(v, DEFAULT_FONT_SIZE))));
+}
+
+function clampLineHeight(v) {
+  return Math.round(Math.max(LINE_HEIGHT_MIN, Math.min(LINE_HEIGHT_MAX, num(v, DEFAULT_LINE_HEIGHT))) * 10) / 10;
+}
+
+/** Applique les bornes de mise en forme à un patch de mise à jour. */
+function clampStylePatch(patch) {
+  if (!patch || typeof patch !== 'object') return patch;
+  let out = patch;
+  if (typeof out.fontSize !== 'undefined') {
+    out = Object.assign({}, out, { fontSize: clampFontSize(out.fontSize) });
+  }
+  if (typeof out.lineHeight !== 'undefined') {
+    out = Object.assign({}, out, { lineHeight: clampLineHeight(out.lineHeight) });
+  }
+  if (typeof out.scale !== 'undefined') {
+    out = Object.assign({}, out, { scale: clampScale(out.scale) });
+  }
+  return out;
+}
+
+/**
+ * Mise en forme effective d'un popover.
+ * Ses propres valeurs si elles existent, sinon les réglages par défaut.
+ * Les très anciens popovers ne connaissent que « l'échelle » : elle est
+ * alors reportée sur la taille, pour qu'ils ne changent pas d'aspect.
+ */
+function resolveStyle(settings, item) {
+  const def = settings || {};
+  const baseSize = num(def.defaultFontSize, DEFAULT_FONT_SIZE);
+  const baseLh = num(def.defaultLineHeight, DEFAULT_LINE_HEIGHT);
+
+  const ownSize = item && typeof item.fontSize === 'number' ? item.fontSize : null;
+  const ownLh = item && typeof item.lineHeight === 'number' ? item.lineHeight : null;
+
+  return {
+    fontSize: clampFontSize(ownSize !== null ? ownSize : baseSize * clampScale(item ? item.scale : 1)),
+    lineHeight: clampLineHeight(ownLh !== null ? ownLh : baseLh)
+  };
 }
 
 module.exports = class PopoverStore {
@@ -54,6 +125,10 @@ module.exports = class PopoverStore {
       for (const k of Object.keys(def)) {
         if (typeof this.data.settings[k] === 'undefined') this.data.settings[k] = def[k];
       }
+      // Réglages bornés (le JSON peut avoir été édité à la main)
+      this.data.settings.defaultFontSize = clampFontSize(this.data.settings.defaultFontSize);
+      this.data.settings.defaultLineHeight = clampLineHeight(this.data.settings.defaultLineHeight);
+
       // Complète l'échelle des popovers enregistrés avant cette version
       for (const it of this.data.items) {
         if (typeof it.scale !== 'number') it.scale = 1;
@@ -104,7 +179,7 @@ module.exports = class PopoverStore {
   }
 
   /** Crée un popover. */
-  async create({ file, text, from, to, content = '', scale = 1 }) {
+  async create({ file, text, from, to, content = '', scale = 1, fontSize, lineHeight }) {
     const item = {
       id: 'pt-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
       date: new Date().toISOString(),
@@ -113,21 +188,20 @@ module.exports = class PopoverStore {
       from: from,
       to: to,
       content: content,
-      scale: clampScale(scale)
+      scale: clampScale(scale),
+      fontSize: clampFontSize(fontSize),
+      lineHeight: clampLineHeight(lineHeight)
     };
     this.data.items.push(item);
     await this.save();
     return item;
   }
 
-  /** Met à jour un champ (contenu markdown, texte, positions, échelle...). */
+  /** Met à jour un champ (contenu markdown, texte, positions, mise en forme...). */
   async update(id, patch) {
     const item = this.get(id);
     if (!item) return null;
-    if (patch && typeof patch.scale !== 'undefined') {
-      patch = Object.assign({}, patch, { scale: clampScale(patch.scale) });
-    }
-    Object.assign(item, patch, { modified: new Date().toISOString() });
+    Object.assign(item, clampStylePatch(patch), { modified: new Date().toISOString() });
     await this.save();
     return item;
   }
@@ -150,3 +224,11 @@ module.exports = class PopoverStore {
     return JSON.stringify(this.data, null, 2);
   }
 };
+
+/* Bornes et utilitaires partagés avec l'interface (curseurs, steppers). */
+module.exports.defaultSettings = defaultSettings;
+module.exports.FORMAT_LIMITS = FORMAT_LIMITS;
+module.exports.clampScale = clampScale;
+module.exports.clampFontSize = clampFontSize;
+module.exports.clampLineHeight = clampLineHeight;
+module.exports.resolveStyle = resolveStyle;

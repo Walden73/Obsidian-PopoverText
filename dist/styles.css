@@ -104,44 +104,62 @@
   border-color: var(--interactive-accent);
 }
 
-/* Barre d'outils (échelle + boutons) */
+/* Barre d'outils (taille + interligne) puis boutons */
 .pt-window-footer {
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   padding: 6px 8px;
   border-top: 1px solid var(--background-modifier-border);
   background-color: var(--background-primary-alt);
 }
 
-.pt-scale {
+/* Les deux curseurs « Taille » et « Interligne », côte à côte.
+   Même gabarit dans la fenêtre d'édition et dans l'aperçu. */
+.pt-format-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.pt-scale-label {
+.pt-format-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.pt-fmt-label {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   white-space: nowrap;
 }
 
-.pt-scale input[type="range"] {
-  flex: 1 1 auto;
-  min-width: 60px;
-  accent-color: var(--interactive-accent);
-  cursor: pointer;
-}
-
-.pt-scale-value {
-  min-width: 34px;
+.pt-fmt-value {
+  min-width: 38px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+
+.pt-format-group input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 50px;
+  accent-color: var(--interactive-accent);
+  cursor: pointer;
+}
+
+.pt-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 /* Poignée de redimensionnement */
@@ -273,6 +291,26 @@
   caret-color: var(--background-primary);
 }
 
+/* Barre « Taille + Interligne » de l'aperçu : elle n'est ajoutée dans le
+   DOM qu'au passage en édition, et retirée à la sortie. */
+.pt-preview-footer {
+  flex: 0 0 auto;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.pt-preview.is-inverted .pt-preview-footer {
+  border-color: var(--text-faint);
+}
+
+/* En couleurs inversées, les étiquettes suivent la couleur du popover. */
+.pt-preview.is-inverted .pt-fmt-label,
+.pt-preview.is-inverted .pt-fmt-value {
+  color: inherit;
+  opacity: 0.85;
+}
+
 /* Couleurs inversées : on échange le rôle du fond et du texte.
    Thème clair → aperçu sombre ; thème sombre → aperçu clair. */
 .pt-preview.is-inverted {
@@ -300,6 +338,68 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
+}
+
+/* Bloc « Taille et interligne par défaut » : les deux steppers se suivent
+   à 8 px, puis 20 px conclusifs avant la section suivante. */
+.pt-defaults {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.pt-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pt-stepper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background-color 120ms ease;
+}
+
+.pt-stepper-btn:hover {
+  background-color: var(--background-modifier-active-hover);
+}
+
+.pt-stepper-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pt-stepper-input {
+  width: 62px;
+  padding: 4px 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-normal);
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+}
+
+.pt-stepper-input:focus {
+  border-color: var(--interactive-accent);
+  outline: none;
+}
+
+.pt-stepper-unit {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  min-width: 18px;
 }
 
 .pt-settings-list {

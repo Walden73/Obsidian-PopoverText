@@ -53,9 +53,15 @@ module.exports = class Annotations {
     const PopoverPreview = require('./popover').PopoverPreview;
 
     this.preview = new PopoverPreview({
-      // Édition en ligne : le contenu est écrit dans le JSON
-      onSave: async (id, content) => {
-        const item = await this.plugin.store.update(id, { content: content });
+      // Réglages du plugin : valeurs par défaut de la mise en forme
+      getSettings: () => this.plugin.store.settings,
+
+      // Édition en ligne : le contenu et la mise en forme sont écrits dans le JSON
+      onSave: async (id, content, style) => {
+        const item = await this.plugin.store.update(
+          id,
+          Object.assign({ content: content }, style || {})
+        );
         if (!item) return;
         this.plugin.refreshAnnotations();
         new Notice('PopoverText mis à jour.');

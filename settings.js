@@ -6,7 +6,8 @@
  *   Date — Nom de la note — Contenu du popover — Lien direct vers la note
  */
 
-const { PluginSettingTab, Setting, Notice } = require('obsidian');
+const { PluginSettingTab, Setting, Notice, setIcon } = require('obsidian');
+const PopoverStore = require('./storage');
 
 function fmt(iso) {
   try {
@@ -41,6 +42,7 @@ module.exports = class PopoverSettingTab extends PluginSettingTab {
     });
 
     this.renderOptions(containerEl);
+    this.renderDefaults(containerEl);
     this.renderInfo(containerEl);
     this.renderHelp(containerEl);
     this.renderList(containerEl);
@@ -63,6 +65,101 @@ module.exports = class PopoverSettingTab extends PluginSettingTab {
           await this.plugin.setInvertedColors(v);
         })
       );
+  }
+
+  /* ---------- Valeurs par défaut de mise en forme ---------- */
+
+  renderDefaults(root) {
+    root.createEl('h3', { text: 'Taille et interligne par défaut' });
+
+    const box = root.createDiv({ cls: 'pt-defaults' });
+    const st = this.plugin.store.settings;
+
+    this.addStepper(box, {
+      name: 'Taille',
+      desc: 'Corps du texte, en pixels, appliqué à tout nouveau popover. Se règle aussi popover par popover avec le curseur « Taille » en bas du popover.',
+      limits: PopoverStore.FORMAT_LIMITS.fontSize,
+      clamp: PopoverStore.clampFontSize,
+      value: st.defaultFontSize,
+      unit: 'px',
+      onChange: async (v) => {
+        await this.plugin.store.saveSettings({ defaultFontSize: v });
+      }
+    });
+
+    this.addStepper(box, {
+      name: 'Interligne',
+      desc: "Écart entre les lignes, multiple de la taille. Se règle aussi popover par popover avec le curseur « Interligne » en bas du popover.",
+      limits: PopoverStore.FORMAT_LIMITS.lineHeight,
+      clamp: PopoverStore.clampLineHeight,
+      value: st.defaultLineHeight,
+      unit: '',
+      onChange: async (v) => {
+        await this.plugin.store.saveSettings({ defaultLineHeight: v });
+      }
+    });
+  }
+
+  /**
+   * Réglage numérique à pas : bouton « − », champ, bouton « + ».
+   * Obsidian ne fournit pas ce composant, on le construit à la main dans
+   * la zone de contrôle d'un Setting classique (même gabarit que les autres).
+   *
+   * @param {HTMLElement} root
+   * @param {Object} opts
+   * @param {string} opts.name
+   * @param {string} opts.desc
+   * @param {{min:number,max:number,step:number}} opts.limits
+   * @param {(v:number)=>number} opts.clamp   borne la valeur saisie
+   * @param {number} opts.value               valeur affichée au départ
+   * @param {string} opts.unit                unité affichée après le champ
+   * @param {(v:number)=>any} opts.onChange
+   */
+  addStepper(root, opts) {
+    const setting = new Setting(root).setName(opts.name).setDesc(opts.desc);
+    const wrap = setting.controlEl.createDiv({ cls: 'pt-stepper' });
+
+    const stepBtn = (icon, label) => {
+      const b = wrap.createEl('button', {
+        cls: 'pt-stepper-btn',
+        attr: { type: 'button', 'aria-label': label + ' ' + opts.name }
+      });
+      setIcon(b, icon);
+      return b;
+    };
+
+    const minus = stepBtn('minus', 'Diminuer');
+
+    const input = wrap.createEl('input', {
+      cls: 'pt-stepper-input',
+      attr: {
+        type: 'number',
+        min: String(opts.limits.min),
+        max: String(opts.limits.max),
+        step: String(opts.limits.step),
+        inputmode: 'decimal'
+      }
+    });
+    input.value = String(opts.value);
+
+    const plus = stepBtn('plus', 'Augmenter');
+
+    if (opts.unit) wrap.createSpan({ cls: 'pt-stepper-unit', text: opts.unit });
+
+    const bump = async (delta) => {
+      const v = opts.clamp(parseFloat(input.value) + delta);
+      input.value = String(v);
+      await opts.onChange(v);
+    };
+
+    minus.addEventListener('click', () => bump(-opts.limits.step));
+    plus.addEventListener('click', () => bump(opts.limits.step));
+    input.addEventListener('change', () => bump(0));
+
+    // Les raccourcis Obsidian ne doivent pas intercepter la saisie
+    input.addEventListener('keydown', (ev) => ev.stopPropagation());
+
+    return setting;
   }
 
   /* ---------- Info ---------- */
@@ -108,10 +205,12 @@ module.exports = class PopoverSettingTab extends PluginSettingTab {
     root.createEl('h3', { text: 'Utilisation' });
     const ul = root.createEl('ul');
     ul.createEl('li', { text: 'Clic droit sur une sélection de texte → "Créer un PopoverText".' });
-    ul.createEl('li', { text: 'Le popover est éditable en markdown et se redimensionne (poignée bas-droite + curseur d\'échelle).' });
+    ul.createEl('li', { text: 'Le popover est éditable en markdown et se redimensionne (poignée bas-droite).' });
+    ul.createEl('li', { text: 'En pied de fenêtre, les curseurs « Taille » et « Interligne » règlent la mise en forme du popover.' });
     ul.createEl('li', { text: 'Bouton vert (encoche) = valider · Croix rouge = annuler et fermer.' });
     ul.createEl('li', { text: 'Le texte de la note reste visible et reste dans la note ; seul le soulignement pointillé est ajouté.' });
     ul.createEl('li', { text: 'Survolez un texte pointillé pour afficher son popover ; il disparaît en fondu après 2 s.' });
+    ul.createEl('li', { text: "Cliquer dans l'aperçu pour l'éditer fait apparaître en bas les curseurs « Taille » et « Interligne »." });
   }
 
   /* ---------- Liste / dropdown ---------- */

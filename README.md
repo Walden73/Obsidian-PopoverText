@@ -9,7 +9,7 @@ Extension Obsidian : transforme une sélection de texte en popover éditable en 
 1. **Clic droit** sur une sélection de texte.
 2. Le menu contextuel propose **« Créer un PopoverText »**. Si un popover porte déjà cette sélection, il propose **« Supprimer ce popover »** et **« Modifier ce popover »** à la place.
 3. Une fenêtre s'ouvre avec une zone de saisie **markdown**.
-4. Le popover est **scalable** : curseur d'échelle (50 % → 250 %) en pied de fenêtre, plus poignée de redimensionnement en bas à droite. La fenêtre se déplace par son en-tête. **L'échelle choisie est conservée** : l'aperçu au survol l'utilise automatiquement.
+4. Fenêtre **redimensionnable** : poignée en bas à droite, plus deux curseurs en pied de fenêtre — **Taille** (8 → 50 px) et **Interligne** (0,5 → 3). Elle se déplace par son en-tête. **La mise en forme choisie est conservée** : l'aperçu au survol l'utilise automatiquement.
 5. En bas à droite : **bouton vert (encoche)** = valider et enregistrer · **croix rouge** = annuler et fermer (Échap aussi).
 6. Tout est **stocké en JSON** (`data.json` dans le dossier du plugin, exportable depuis les réglages).
 7. Le passage concerné reste dans la note, **souligné en pointillés**.
@@ -17,8 +17,9 @@ Extension Obsidian : transforme une sélection de texte en popover éditable en 
 9. Dans le popover, le texte **défile à la souris ou à la flèche du clavier**.
 10. **Clic dans le popover** (ou `Entrée` au clavier) → **édition en ligne**.
     Le bloc de texte lui-même devient éditable : mêmes couleurs, même taille, même retour à la ligne que l'affichage en lecture.
+    Deux curseurs **Taille** et **Interligne** apparaissent alors en bas du popover et règlent la mise en forme en direct (valeurs enregistrées avec le texte).
     - `Cmd/Ctrl + Entrée` ou perte du focus → enregistre
-    - `Échap` → annule
+    - `Échap` → annule (mise en forme comprise)
     - Le collé reste en texte brut
     - Le fondu de 2 s est suspendu pendant la saisie
     - Un clic ailleurs dans la page enregistre l'édition puis referme le popover
@@ -28,6 +29,7 @@ Extension Obsidian : transforme une sélection de texte en popover éditable en 
 Onglet **PopoverText** :
 
 - **Couleurs inversées** — l'aperçu au survol s'affiche avec les couleurs opposées à la fenêtre d'édition (thème clair → aperçu sombre, thème sombre → aperçu clair). L'aperçu déjà ouvert change immédiatement.
+- **Taille et interligne par défaut** — deux steppers (`−` / `+`, ou saisie directe) fixent le corps du texte (**8 → 50 px**) et l'interligne (**0,5 → 3**) appliqués à tout nouveau popover. Ils servent aussi de valeur de secours aux popovers plus anciens, dont l'ancienne « échelle » (50 → 250 %) est convertie en taille.
 - Compteur + export JSON.
 - Liste déroulante de tous les popovers avec **Date — Nom de la note — Contenu du popover — Lien direct vers la note** (`obsidian://open?vault=…&file=…`), plus les actions Enregistrer / Ouvrir la note / Modifier / Supprimer.
 

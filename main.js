@@ -5,7 +5,7 @@
  * 1) Clic droit sur une sélection de texte
  * 2) Menu contextuel avec l'option "Créer un PopoverText"
  * 3) Ouvre un popover éditable en markdown
- * 4) Popover scalable (curseur d'échelle + poignée de redimensionnement)
+ * 4) Popover redimensionnable (poignée + curseurs Taille / Interligne)
  * 5) Bouton vert (encoche) pour valider, croix rouge pour annuler et fermer
  * 6) Contenus stockés dans un JSON
  * 7) Soulignement pointillé du texte concerné
@@ -210,12 +210,14 @@ module.exports = class PopoverTextPlugin extends Plugin {
 
     const anchor = this.rectForRange(editor, from, to);
     const noteName = this.currentNoteName();
+    const def = this.styleOf(null);
 
     const win = new PopoverWindow({
       title: 'Nouveau PopoverText',
       subtitle: text.slice(0, 40) + (text.length > 40 ? '…' : ''),
       content: '',
-      scale: 1,
+      fontSize: def.fontSize,
+      lineHeight: def.lineHeight,
       anchor: anchor,
       onConfirm: async (value) => {
         const item = await this.store.create({
@@ -224,7 +226,8 @@ module.exports = class PopoverTextPlugin extends Plugin {
           from: from,
           to: to,
           content: value,
-          scale: win.scale
+          fontSize: win.fontSize,
+          lineHeight: win.lineHeight
         });
         // Conserve le nom de la note dans l'entrée
         await this.store.update(item.id, { noteName: noteName });
@@ -250,15 +253,22 @@ module.exports = class PopoverTextPlugin extends Plugin {
       if (item.from != null && item.to != null) anchor = this.rectForRange(editor, item.from, item.to);
     }
 
+    const st = this.styleOf(item);
+
     const win = new PopoverWindow({
       title: 'Modifier le PopoverText',
       subtitle: item.noteName || item.file,
       content: item.content || '',
-      // Reprend l'échelle déjà enregistrée
-      scale: typeof item.scale === 'number' ? item.scale : 1,
+      // Reprend la mise en forme déjà enregistrée
+      fontSize: st.fontSize,
+      lineHeight: st.lineHeight,
       anchor: anchor,
       onConfirm: async (value) => {
-        await this.store.update(item.id, { content: value, scale: win.scale });
+        await this.store.update(item.id, {
+          content: value,
+          fontSize: win.fontSize,
+          lineHeight: win.lineHeight
+        });
         this.refreshAnnotations();
         new Notice('PopoverText mis à jour.');
       },
@@ -314,6 +324,15 @@ module.exports = class PopoverTextPlugin extends Plugin {
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (view && view.file) return view.file.basename;
     return '';
+  }
+
+  /**
+   * Taille et interligne effectifs d'un popover : les siens s'il en a,
+   * sinon les valeurs par défaut des réglages (utiles à la création).
+   * @param {Object|null} item
+   */
+  styleOf(item) {
+    return PopoverStore.resolveStyle(this.store.settings, item);
   }
 
   buildNoteLink(item) {
