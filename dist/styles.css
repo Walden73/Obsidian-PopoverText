@@ -104,6 +104,32 @@
   border-color: var(--interactive-accent);
 }
 
+/* Entrée : le texte annoté dans la note (fenêtre « Modifier » seulement).
+   Frontière Entrée → contenu : 8 (gap du corps) + 12 = 20. */
+.pt-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-bottom: 12px;
+}
+
+.pt-entry-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 8px;
+  font-family: var(--font-text);
+  color: var(--text-normal);
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  outline: none;
+}
+
+.pt-entry-input:focus {
+  border-color: var(--interactive-accent);
+}
+
 /* Barre d'outils (taille + interligne) puis boutons */
 .pt-window-footer {
   flex: 0 0 auto;

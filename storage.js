@@ -206,6 +206,23 @@ module.exports = class PopoverStore {
     return item;
   }
 
+  /** Mémorise les positions (et le mot retouché) recalés dans la note,
+   *  sans toucher à « modified ». */
+  async updatePositions(list) {
+    let changed = false;
+    for (const { id, from, to, text } of list) {
+      const item = this.get(id);
+      if (!item) continue;
+      const newText = typeof text === 'string' ? text : item.text;
+      if (item.from === from && item.to === to && item.text === newText) continue;
+      item.from = from;
+      item.to = to;
+      item.text = newText;
+      changed = true;
+    }
+    if (changed) await this.save();
+  }
+
   async remove(id) {
     const i = this.data.items.findIndex((it) => it.id === id);
     if (i === -1) return false;

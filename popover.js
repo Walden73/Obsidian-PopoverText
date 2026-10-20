@@ -165,7 +165,9 @@ module.exports.PopoverWindow = class PopoverWindow {
    * @param {number} opts.fontSize     taille du texte en px (8 – 50)
    * @param {number} opts.lineHeight   interligne, multiple de la taille (0.5 – 3)
    * @param {DOMRect} opts.anchor      rectangle d'ancrage
-   * @param {(value:string)=>void} opts.onConfirm
+   * @param {string} [opts.entry]      texte annoté dans la note : affiche le
+   *                                   champ « Entrée » (fenêtre « Modifier »)
+   * @param {(value:string, entry?:string)=>void} opts.onConfirm
    * @param {()=>void} opts.onCancel
    */
   constructor(opts) {
@@ -186,7 +188,7 @@ module.exports.PopoverWindow = class PopoverWindow {
     el.style.left = '0px';
     el.style.top = '0px';
     el.style.width = '420px';
-    el.style.height = '300px';
+    el.style.height = typeof o.entry === 'string' ? '340px' : '300px';
 
     /* --- En-tête (déplacement) --- */
     const header = el.createDiv({ cls: 'pt-window-header' });
@@ -201,6 +203,23 @@ module.exports.PopoverWindow = class PopoverWindow {
 
     /* --- Corps (textarea) --- */
     const body = el.createDiv({ cls: 'pt-window-body' });
+
+    /* --- Entrée : le texte annoté, répercuté dans la note --- */
+    this.entryInput = null;
+    if (typeof o.entry === 'string') {
+      const row = body.createDiv({ cls: 'pt-entry-row' });
+      row.createSpan({ cls: 'pt-fmt-label', text: 'Entrée' });
+      this.entryInput = row.createEl('input', {
+        cls: 'pt-entry-input',
+        type: 'text',
+        attr: { spellcheck: 'false' }
+      });
+      this.entryInput.value = o.entry;
+      this.entryInput.addEventListener('keydown', (ev) => {
+        ev.stopPropagation(); // évite les raccourcis Obsidian
+      });
+    }
+
     this.textarea = body.createEl('textarea', {
       cls: 'pt-textarea',
       attr: { spellcheck: 'false', placeholder: 'Écrivez votre texte markdown…' }
@@ -230,8 +249,9 @@ module.exports.PopoverWindow = class PopoverWindow {
     setIcon(okBtn, 'check');
     okBtn.addEventListener('click', () => {
       const value = this.textarea.value;
+      const entry = this.entryInput ? this.entryInput.value : undefined;
       this.close();
-      o.onConfirm(value);
+      o.onConfirm(value, entry);
     });
 
     const cancelBtn = btnRow.createEl('button', {

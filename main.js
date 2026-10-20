@@ -263,18 +263,56 @@ module.exports = class PopoverTextPlugin extends Plugin {
       fontSize: st.fontSize,
       lineHeight: st.lineHeight,
       anchor: anchor,
-      onConfirm: async (value) => {
+      entry: item.text || '',
+      onConfirm: async (value, entry) => {
         await this.store.update(item.id, {
           content: value,
           fontSize: win.fontSize,
           lineHeight: win.lineHeight
         });
+        if (typeof entry === 'string' && entry && entry !== item.text) {
+          const ok = await this.renameEntry(this.store.get(item.id), entry);
+          if (!ok) new Notice('PopoverText : texte introuvable dans la note, entrée non modifiée.', 6000);
+        }
         this.refreshAnnotations();
         new Notice('PopoverText mis à jour.');
       },
       onCancel: () => {}
     });
     return win;
+  }
+
+  /**
+   * Remplace le texte annoté dans la note et met le popover à jour.
+   * Note ouverte : modification dans l'éditeur (annulable par Cmd+Z).
+   * Note fermée : modification directe du fichier.
+   * @returns {Promise<boolean>} false si le texte n'a pas été retrouvé
+   */
+  async renameEntry(item, entry) {
+    if (!item) return false;
+
+    const leaf = this.app.workspace.getLeavesOfType('markdown').find((l) =>
+      l.view && l.view.file && l.view.file.path === item.file && l.view.editor && l.view.editor.cm
+    );
+    if (leaf) {
+      const cm = leaf.view.editor.cm;
+      const live = this.annotations.livePositions(cm).get(item.id);
+      const r = this.annotations.resolveRange(cm.state.doc, item, live);
+      if (r.from === null) return false;
+      await this.store.update(item.id, { text: entry, from: r.from, to: r.from + entry.length });
+      cm.dispatch({ changes: { from: r.from, to: r.to, insert: entry } });
+      return true;
+    }
+
+    const file = this.app.vault.getAbstractFileByPath(item.file);
+    if (!(file instanceof TFile)) return false;
+    const data = await this.app.vault.read(file);
+    const doc = { length: data.length, sliceString: (a, b) => data.slice(a, b), toString: () => data };
+    const r = this.annotations.resolveRange(doc, item);
+    if (r.from === null) return false;
+    await this.app.vault.modify(file, data.slice(0, r.from) + entry + data.slice(r.to));
+    await this.store.update(item.id, { text: entry, from: r.from, to: r.from + entry.length });
+    return true;
   }
 
   /* ============================================================
@@ -288,7 +326,9 @@ module.exports = class PopoverTextPlugin extends Plugin {
       const cm = view.editor.cm;
       if (!cm) continue;
       const path = view.file ? view.file.path : null;
-      this.annotations.apply(cm, path ? this.store.byFile(path) : []);
+      const moved = this.annotations.apply(cm, path ? this.store.byFile(path) : []);
+      // Mémorise les nouvelles positions (sans relancer de rafraîchissement)
+      if (moved && moved.length) this.store.updatePositions(moved);
     }
   }
 

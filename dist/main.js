@@ -238,6 +238,23 @@ module.exports = class PopoverStore {
     return item;
   }
 
+  /** Mémorise les positions (et le mot retouché) recalés dans la note,
+   *  sans toucher à « modified ». */
+  async updatePositions(list) {
+    let changed = false;
+    for (const { id, from, to, text } of list) {
+      const item = this.get(id);
+      if (!item) continue;
+      const newText = typeof text === 'string' ? text : item.text;
+      if (item.from === from && item.to === to && item.text === newText) continue;
+      item.from = from;
+      item.to = to;
+      item.text = newText;
+      changed = true;
+    }
+    if (changed) await this.save();
+  }
+
   async remove(id) {
     const i = this.data.items.findIndex((it) => it.id === id);
     if (i === -1) return false;
@@ -435,7 +452,9 @@ module.exports.PopoverWindow = class PopoverWindow {
    * @param {number} opts.fontSize     taille du texte en px (8 – 50)
    * @param {number} opts.lineHeight   interligne, multiple de la taille (0.5 – 3)
    * @param {DOMRect} opts.anchor      rectangle d'ancrage
-   * @param {(value:string)=>void} opts.onConfirm
+   * @param {string} [opts.entry]      texte annoté dans la note : affiche le
+   *                                   champ « Entrée » (fenêtre « Modifier »)
+   * @param {(value:string, entry?:string)=>void} opts.onConfirm
    * @param {()=>void} opts.onCancel
    */
   constructor(opts) {
@@ -456,7 +475,7 @@ module.exports.PopoverWindow = class PopoverWindow {
     el.style.left = '0px';
     el.style.top = '0px';
     el.style.width = '420px';
-    el.style.height = '300px';
+    el.style.height = typeof o.entry === 'string' ? '340px' : '300px';
 
     /* --- En-tête (déplacement) --- */
     const header = el.createDiv({ cls: 'pt-window-header' });
@@ -471,6 +490,23 @@ module.exports.PopoverWindow = class PopoverWindow {
 
     /* --- Corps (textarea) --- */
     const body = el.createDiv({ cls: 'pt-window-body' });
+
+    /* --- Entrée : le texte annoté, répercuté dans la note --- */
+    this.entryInput = null;
+    if (typeof o.entry === 'string') {
+      const row = body.createDiv({ cls: 'pt-entry-row' });
+      row.createSpan({ cls: 'pt-fmt-label', text: 'Entrée' });
+      this.entryInput = row.createEl('input', {
+        cls: 'pt-entry-input',
+        type: 'text',
+        attr: { spellcheck: 'false' }
+      });
+      this.entryInput.value = o.entry;
+      this.entryInput.addEventListener('keydown', (ev) => {
+        ev.stopPropagation(); // évite les raccourcis Obsidian
+      });
+    }
+
     this.textarea = body.createEl('textarea', {
       cls: 'pt-textarea',
       attr: { spellcheck: 'false', placeholder: 'Écrivez votre texte markdown…' }
@@ -500,8 +536,9 @@ module.exports.PopoverWindow = class PopoverWindow {
     setIcon(okBtn, 'check');
     okBtn.addEventListener('click', () => {
       const value = this.textarea.value;
+      const entry = this.entryInput ? this.entryInput.value : undefined;
       this.close();
-      o.onConfirm(value);
+      o.onConfirm(value, entry);
     });
 
     const cancelBtn = btnRow.createEl('button', {
@@ -998,7 +1035,10 @@ module.exports = class Annotations {
 
   ensureField(view) {
     if (!CM_AVAILABLE) return;
-    if (this.fields.has(view)) return;
+    // On interroge l'état lui-même, pas seulement la liste des vues : quand
+    // Obsidian recharge une note dans le même onglet, il remplace l'état de
+    // l'éditeur et le champ disparaît, alors que la vue reste la même.
+    if (view.state.field(annotationField, false) !== undefined) return;
     try {
       view.dispatch({
         effects: StateEffect.appendConfig.of([annotationField])
@@ -1014,20 +1054,42 @@ module.exports = class Annotations {
   /**
    * @param {EditorView} view
    * @param {Array} items  popovers de la note courante
+   * @returns {Array} popovers dont la position a bougé : [{ id, from, to }]
    */
   apply(view, items) {
-    if (!CM_AVAILABLE) return;
-    if (!view || !view.state) return;
+    if (!CM_AVAILABLE) return [];
+    if (!view || !view.state) return [];
     this.ensureField(view);
 
     const builder = new RangeSetBuilder();
     const doc = view.state.doc;
-    const list = (items || []).slice().sort((a, b) => a.from - b.from);
-
-    for (const item of list) {
-      const { from, to } = this.resolveRange(doc, item);
+    const live = this.livePositions(view);
+    const moved = [];
+    // Le tri se fait sur les positions RÉSOLUES : quand le texte a bougé,
+    // l'ordre des positions enregistrées ne correspond plus, et le builder
+    // lève une exception sur une plage non triée (plus aucun soulignage).
+    const list = [];
+    for (const item of items || []) {
+      const pos = live.get(item.id);
+      let { from, to } = this.resolveRange(doc, item, pos);
+      let text = item.text;
+      // Le mot a été retouché dans la note ouverte (gras retiré, faute
+      // corrigée…) : le soulignage l'a suivi, on adopte sa nouvelle forme.
+      if (from === null && pos && pos.from < pos.to && pos.to <= doc.length) {
+        from = pos.from;
+        to = pos.to;
+        text = doc.sliceString(from, to);
+      }
       if (from === null || from >= to) continue;
       if (to > doc.length) continue;
+      list.push({ item, from, to });
+      if (from !== item.from || to !== item.to || text !== item.text) {
+        moved.push({ id: item.id, from, to, text });
+      }
+    }
+    list.sort((a, b) => a.from - b.from || a.to - b.to);
+
+    for (const { item, from, to } of list) {
       builder.add(
         from,
         to,
@@ -1044,32 +1106,57 @@ module.exports = class Annotations {
     } catch (e) {
       /* ignore */
     }
+    return moved;
   }
 
   /**
-   * Résout la plage du texte annoté.
-   * - Utilise from/to si le texte correspond toujours.
-   * - Sinon recherche la 1re occurrence du texte à proximité de l'ancienne
-   *   position (le document a pu être édité).
+   * Positions actuelles des soulignages affichés, par id de popover.
+   * L'éditeur les fait suivre à chaque frappe : c'est la source la plus
+   * fiable tant que la note reste ouverte.
    */
-  resolveRange(doc, item) {
+  livePositions(view) {
+    const out = new Map();
+    try {
+      const deco = view.state.field(annotationField, false);
+      if (!deco || !deco.between) return out;
+      deco.between(0, view.state.doc.length, (from, to, value) => {
+        const attrs = value && value.spec && value.spec.attributes;
+        const id = attrs && attrs['data-pt-id'];
+        if (id) out.set(id, { from, to });
+      });
+    } catch (e) {
+      /* champ absent : aucune position vivante */
+    }
+    return out;
+  }
+
+  /**
+   * Résout la plage du texte annoté, dans cet ordre :
+   * 1. la position vivante du soulignage, si le texte y est toujours ;
+   * 2. la position enregistrée, si le texte y est toujours ;
+   * 3. l'occurrence du texte la plus proche de la position enregistrée
+   *    (la note a été modifiée alors qu'elle n'était pas ouverte).
+   */
+  resolveRange(doc, item, live) {
     const text = item.text || '';
     if (!text) return { from: null, to: null };
 
     const len = doc.length;
+    const matches = (from, to) =>
+      from >= 0 && to <= len && to > from && doc.sliceString(from, to) === text;
+
+    if (live && matches(live.from, live.to)) return { from: live.from, to: live.to };
+
     const from = item.from ?? 0;
     const to = item.to ?? 0;
+    if (matches(from, to)) return { from: from, to: to };
 
-    if (from >= 0 && to <= len && to > from) {
-      const slice = doc.sliceString(from, to);
-      if (slice === text) return { from: from, to: to };
+    const full = doc.toString();
+    let best = -1;
+    for (let i = full.indexOf(text); i !== -1; i = full.indexOf(text, i + 1)) {
+      if (best === -1 || Math.abs(i - from) < Math.abs(best - from)) best = i;
     }
-
-    // Recherche paresseuse autour de l'ancienne position, sinon au début
-    const search = doc.toString().indexOf(text);
-    if (search !== -1) {
-      return { from: search, to: search + text.length };
-    }
+    if (best !== -1) return { from: best, to: best + text.length };
     return { from: null, to: null };
   }
 
@@ -1119,6 +1206,17 @@ module.exports = class Annotations {
   destroy() {
     this.unregisterHoverListeners();
     this.preview.destroy();
+    // Efface les soulignages : sinon ils restent affichés après la
+    // désactivation du plugin, et plus rien ne peut les retirer.
+    if (CM_AVAILABLE) {
+      for (const view of this.fields) {
+        try {
+          view.dispatch({ effects: setAnnotations.of(Decoration.none) });
+        } catch (e) {
+          /* vue fermée : ignorée */
+        }
+      }
+    }
     this.fields.clear();
   }
 };
@@ -1723,18 +1821,56 @@ module.exports = class PopoverTextPlugin extends Plugin {
       fontSize: st.fontSize,
       lineHeight: st.lineHeight,
       anchor: anchor,
-      onConfirm: async (value) => {
+      entry: item.text || '',
+      onConfirm: async (value, entry) => {
         await this.store.update(item.id, {
           content: value,
           fontSize: win.fontSize,
           lineHeight: win.lineHeight
         });
+        if (typeof entry === 'string' && entry && entry !== item.text) {
+          const ok = await this.renameEntry(this.store.get(item.id), entry);
+          if (!ok) new Notice('PopoverText : texte introuvable dans la note, entrée non modifiée.', 6000);
+        }
         this.refreshAnnotations();
         new Notice('PopoverText mis à jour.');
       },
       onCancel: () => {}
     });
     return win;
+  }
+
+  /**
+   * Remplace le texte annoté dans la note et met le popover à jour.
+   * Note ouverte : modification dans l'éditeur (annulable par Cmd+Z).
+   * Note fermée : modification directe du fichier.
+   * @returns {Promise<boolean>} false si le texte n'a pas été retrouvé
+   */
+  async renameEntry(item, entry) {
+    if (!item) return false;
+
+    const leaf = this.app.workspace.getLeavesOfType('markdown').find((l) =>
+      l.view && l.view.file && l.view.file.path === item.file && l.view.editor && l.view.editor.cm
+    );
+    if (leaf) {
+      const cm = leaf.view.editor.cm;
+      const live = this.annotations.livePositions(cm).get(item.id);
+      const r = this.annotations.resolveRange(cm.state.doc, item, live);
+      if (r.from === null) return false;
+      await this.store.update(item.id, { text: entry, from: r.from, to: r.from + entry.length });
+      cm.dispatch({ changes: { from: r.from, to: r.to, insert: entry } });
+      return true;
+    }
+
+    const file = this.app.vault.getAbstractFileByPath(item.file);
+    if (!(file instanceof TFile)) return false;
+    const data = await this.app.vault.read(file);
+    const doc = { length: data.length, sliceString: (a, b) => data.slice(a, b), toString: () => data };
+    const r = this.annotations.resolveRange(doc, item);
+    if (r.from === null) return false;
+    await this.app.vault.modify(file, data.slice(0, r.from) + entry + data.slice(r.to));
+    await this.store.update(item.id, { text: entry, from: r.from, to: r.from + entry.length });
+    return true;
   }
 
   /* ============================================================
@@ -1748,7 +1884,9 @@ module.exports = class PopoverTextPlugin extends Plugin {
       const cm = view.editor.cm;
       if (!cm) continue;
       const path = view.file ? view.file.path : null;
-      this.annotations.apply(cm, path ? this.store.byFile(path) : []);
+      const moved = this.annotations.apply(cm, path ? this.store.byFile(path) : []);
+      // Mémorise les nouvelles positions (sans relancer de rafraîchissement)
+      if (moved && moved.length) this.store.updatePositions(moved);
     }
   }
 

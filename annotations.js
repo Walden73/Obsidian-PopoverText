@@ -76,7 +76,10 @@ module.exports = class Annotations {
 
   ensureField(view) {
     if (!CM_AVAILABLE) return;
-    if (this.fields.has(view)) return;
+    // On interroge l'état lui-même, pas seulement la liste des vues : quand
+    // Obsidian recharge une note dans le même onglet, il remplace l'état de
+    // l'éditeur et le champ disparaît, alors que la vue reste la même.
+    if (view.state.field(annotationField, false) !== undefined) return;
     try {
       view.dispatch({
         effects: StateEffect.appendConfig.of([annotationField])
@@ -92,20 +95,42 @@ module.exports = class Annotations {
   /**
    * @param {EditorView} view
    * @param {Array} items  popovers de la note courante
+   * @returns {Array} popovers dont la position a bougé : [{ id, from, to }]
    */
   apply(view, items) {
-    if (!CM_AVAILABLE) return;
-    if (!view || !view.state) return;
+    if (!CM_AVAILABLE) return [];
+    if (!view || !view.state) return [];
     this.ensureField(view);
 
     const builder = new RangeSetBuilder();
     const doc = view.state.doc;
-    const list = (items || []).slice().sort((a, b) => a.from - b.from);
-
-    for (const item of list) {
-      const { from, to } = this.resolveRange(doc, item);
+    const live = this.livePositions(view);
+    const moved = [];
+    // Le tri se fait sur les positions RÉSOLUES : quand le texte a bougé,
+    // l'ordre des positions enregistrées ne correspond plus, et le builder
+    // lève une exception sur une plage non triée (plus aucun soulignage).
+    const list = [];
+    for (const item of items || []) {
+      const pos = live.get(item.id);
+      let { from, to } = this.resolveRange(doc, item, pos);
+      let text = item.text;
+      // Le mot a été retouché dans la note ouverte (gras retiré, faute
+      // corrigée…) : le soulignage l'a suivi, on adopte sa nouvelle forme.
+      if (from === null && pos && pos.from < pos.to && pos.to <= doc.length) {
+        from = pos.from;
+        to = pos.to;
+        text = doc.sliceString(from, to);
+      }
       if (from === null || from >= to) continue;
       if (to > doc.length) continue;
+      list.push({ item, from, to });
+      if (from !== item.from || to !== item.to || text !== item.text) {
+        moved.push({ id: item.id, from, to, text });
+      }
+    }
+    list.sort((a, b) => a.from - b.from || a.to - b.to);
+
+    for (const { item, from, to } of list) {
       builder.add(
         from,
         to,
@@ -122,32 +147,57 @@ module.exports = class Annotations {
     } catch (e) {
       /* ignore */
     }
+    return moved;
   }
 
   /**
-   * Résout la plage du texte annoté.
-   * - Utilise from/to si le texte correspond toujours.
-   * - Sinon recherche la 1re occurrence du texte à proximité de l'ancienne
-   *   position (le document a pu être édité).
+   * Positions actuelles des soulignages affichés, par id de popover.
+   * L'éditeur les fait suivre à chaque frappe : c'est la source la plus
+   * fiable tant que la note reste ouverte.
    */
-  resolveRange(doc, item) {
+  livePositions(view) {
+    const out = new Map();
+    try {
+      const deco = view.state.field(annotationField, false);
+      if (!deco || !deco.between) return out;
+      deco.between(0, view.state.doc.length, (from, to, value) => {
+        const attrs = value && value.spec && value.spec.attributes;
+        const id = attrs && attrs['data-pt-id'];
+        if (id) out.set(id, { from, to });
+      });
+    } catch (e) {
+      /* champ absent : aucune position vivante */
+    }
+    return out;
+  }
+
+  /**
+   * Résout la plage du texte annoté, dans cet ordre :
+   * 1. la position vivante du soulignage, si le texte y est toujours ;
+   * 2. la position enregistrée, si le texte y est toujours ;
+   * 3. l'occurrence du texte la plus proche de la position enregistrée
+   *    (la note a été modifiée alors qu'elle n'était pas ouverte).
+   */
+  resolveRange(doc, item, live) {
     const text = item.text || '';
     if (!text) return { from: null, to: null };
 
     const len = doc.length;
+    const matches = (from, to) =>
+      from >= 0 && to <= len && to > from && doc.sliceString(from, to) === text;
+
+    if (live && matches(live.from, live.to)) return { from: live.from, to: live.to };
+
     const from = item.from ?? 0;
     const to = item.to ?? 0;
+    if (matches(from, to)) return { from: from, to: to };
 
-    if (from >= 0 && to <= len && to > from) {
-      const slice = doc.sliceString(from, to);
-      if (slice === text) return { from: from, to: to };
+    const full = doc.toString();
+    let best = -1;
+    for (let i = full.indexOf(text); i !== -1; i = full.indexOf(text, i + 1)) {
+      if (best === -1 || Math.abs(i - from) < Math.abs(best - from)) best = i;
     }
-
-    // Recherche paresseuse autour de l'ancienne position, sinon au début
-    const search = doc.toString().indexOf(text);
-    if (search !== -1) {
-      return { from: search, to: search + text.length };
-    }
+    if (best !== -1) return { from: best, to: best + text.length };
     return { from: null, to: null };
   }
 
@@ -197,6 +247,17 @@ module.exports = class Annotations {
   destroy() {
     this.unregisterHoverListeners();
     this.preview.destroy();
+    // Efface les soulignages : sinon ils restent affichés après la
+    // désactivation du plugin, et plus rien ne peut les retirer.
+    if (CM_AVAILABLE) {
+      for (const view of this.fields) {
+        try {
+          view.dispatch({ effects: setAnnotations.of(Decoration.none) });
+        } catch (e) {
+          /* vue fermée : ignorée */
+        }
+      }
+    }
     this.fields.clear();
   }
 };
