@@ -297,12 +297,135 @@ __registry["popover"] = function (module, exports, require) {
  *                 « Taille + Interligne » apparaît en bas.
  */
 
-const { setIcon } = require('obsidian');
+const { setIcon, Menu } = require('obsidian');
 const PopoverStore = require('./storage');
 
 const FADE_DELAY = 2000; // ms avant le fade-out de l'aperçu
 
 const FMT = PopoverStore.FORMAT_LIMITS;
+
+/**
+ * Copier / couper / coller dans un champ de saisie (input ou textarea).
+ * Le collage natif n'aboutit pas dans les fenêtres du plugin : on lit
+ * nous-mêmes le presse-papiers, au clavier (Cmd/Ctrl+V) comme au clic droit.
+ */
+function enableClipboard(field) {
+  let manualPaste = 0;
+
+  /* --- Historique annuler / rétablir ---
+   * Tenu à la main : les insertions faites par le code (collage, coupe)
+   * n'entrent pas dans l'historique natif du champ. La frappe continue
+   * est regroupée en une seule étape. */
+  const snap = () => ({ value: field.value, start: field.selectionStart, end: field.selectionEnd });
+  const history = [snap()];
+  let index = 0;
+  let lastTyping = 0;
+  let breakNext = false; // la prochaine modification ouvre une nouvelle étape
+
+  field.addEventListener('input', () => {
+    const now = Date.now();
+    const typing = !breakNext && now - lastTyping < 1000 && index > 0;
+    history.length = index + 1; // une saisie efface ce qui pouvait être rétabli
+    if (typing) history[index] = snap();
+    else {
+      history.push(snap());
+      index++;
+    }
+    lastTyping = breakNext ? 0 : now;
+    breakNext = false;
+  });
+
+  const restore = (step) => {
+    const target = index + step;
+    if (target < 0 || target >= history.length) return;
+    index = target;
+    const s = history[index];
+    field.value = s.value;
+    field.setSelectionRange(s.start, s.end);
+    lastTyping = 0;
+  };
+  const undo = () => restore(-1);
+  const redo = () => restore(1);
+
+  const insert = (text) => {
+    if (!text) return;
+    field.focus();
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    field.setRangeText(text, start, end, 'end');
+    breakNext = true;
+    lastTyping = 0;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  const paste = async () => {
+    try {
+      insert(await navigator.clipboard.readText());
+    } catch (e) {
+      /* presse-papiers illisible : rien à coller */
+    }
+  };
+
+  const copy = async (cut) => {
+    const start = field.selectionStart;
+    const end = field.selectionEnd;
+    const text = field.value.slice(start, end);
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      return;
+    }
+    if (cut) {
+      field.focus();
+      field.setRangeText('', start, end, 'end');
+      breakNext = true;
+      lastTyping = 0;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+
+  field.addEventListener('keydown', (ev) => {
+    if (!(ev.metaKey || ev.ctrlKey) || ev.altKey) return;
+    const key = ev.key.toLowerCase();
+    if (key === 'v' && !ev.shiftKey) {
+      ev.preventDefault();
+      manualPaste = Date.now();
+      paste();
+    } else if (key === 'z') {
+      // Cmd+Z annule, Cmd+Maj+Z rétablit
+      ev.preventDefault();
+      if (ev.shiftKey) redo();
+      else undo();
+    } else if (key === 'y' && !ev.shiftKey) {
+      ev.preventDefault();
+      redo();
+    }
+  });
+
+  // Si le collage natif se déclenche malgré tout, on évite le double collage
+  field.addEventListener('paste', (ev) => {
+    ev.stopPropagation();
+    if (Date.now() - manualPaste < 500) ev.preventDefault();
+  });
+  for (const evt of ['copy', 'cut']) {
+    field.addEventListener(evt, (ev) => ev.stopPropagation());
+  }
+
+  field.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const hasSel = field.selectionStart !== field.selectionEnd;
+    const menu = new Menu();
+    menu.addItem((i) => i.setTitle('Annuler').setIcon('undo-2').setDisabled(index === 0).onClick(undo));
+    menu.addItem((i) => i.setTitle('Rétablir').setIcon('redo-2').setDisabled(index >= history.length - 1).onClick(redo));
+    menu.addSeparator();
+    menu.addItem((i) => i.setTitle('Couper').setIcon('scissors').setDisabled(!hasSel).onClick(() => copy(true)));
+    menu.addItem((i) => i.setTitle('Copier').setIcon('copy').setDisabled(!hasSel).onClick(() => copy(false)));
+    menu.addItem((i) => i.setTitle('Coller').setIcon('clipboard-paste').onClick(paste));
+    menu.showAtMouseEvent(ev);
+  });
+}
 
 function fontSizeLabel(v) {
   return Math.round(v) + ' px';
@@ -505,6 +628,7 @@ module.exports.PopoverWindow = class PopoverWindow {
       this.entryInput.addEventListener('keydown', (ev) => {
         ev.stopPropagation(); // évite les raccourcis Obsidian
       });
+      enableClipboard(this.entryInput);
     }
 
     this.textarea = body.createEl('textarea', {
@@ -518,6 +642,7 @@ module.exports.PopoverWindow = class PopoverWindow {
     this.textarea.addEventListener('keydown', (ev) => {
       ev.stopPropagation(); // évite les raccourcis Obsidian
     });
+    enableClipboard(this.textarea);
 
     /* --- Pied : taille + interligne, puis boutons --- */
     const footer = el.createDiv({ cls: 'pt-window-footer' });
@@ -679,6 +804,9 @@ module.exports.PopoverPreview = class PopoverPreview {
 
     // Empêche la propagation pour ne pas déclencher les raccourcis Obsidian
     body.addEventListener('keydown', (ev) => ev.stopPropagation());
+    for (const evt of ['copy', 'cut']) {
+      body.addEventListener(evt, (ev) => ev.stopPropagation());
+    }
 
     document.body.appendChild(el);
 
