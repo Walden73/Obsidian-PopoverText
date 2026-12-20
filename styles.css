@@ -359,13 +359,6 @@
 
 /* ---------- 5. Réglages ---------- */
 
-.pt-settings-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
 /* Bloc « Taille et interligne par défaut » : les deux steppers se suivent
    à 8 px, puis 20 px conclusifs avant la section suivante. */
 .pt-defaults {

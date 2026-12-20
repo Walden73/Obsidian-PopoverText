@@ -1,0 +1,17 @@
+# Fichiers système macOS / Windows
+.DS_Store
+Thumbs.db
+
+# Réglages personnels de l'éditeur
+.vscode/
+.idea/
+
+# Build généré (publier via GitHub Releases)
+dist/
+
+# Dépendances et logs éventuels
+node_modules/
+*.log
+
+# Données personnelles Obsidian (si testé dans ce dossier)
+data.json

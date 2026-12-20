@@ -35,22 +35,21 @@ Onglet **PopoverText** :
 
 ## Installation manuelle
 
-Dossier d'installation (dans le vault **Tekos**) :
+Dossier d'installation (dans votre vault Obsidian) :
 
 ```
-/Users/walden/Mon Drive/Kikar/Tekos/.obsidian/plugins/popoverText/
+<chemin-du-vault>/.obsidian/plugins/popoverText/
 ```
 
 Le nom du dossier est libre : `popoverText` est conservé tel quel. Seul l'`id`
 du manifest reste en minuscules (`popovertext`), car Obsidian l'impose.
 
-### Mise à jour
+### Compilation et copie
 
 ```bash
-cd "/Volumes/SSD Rapidor/BANK DOCUMENTS/Mes-Codes/Obsidian-PopoverText"
 node build.js
 cp dist/main.js dist/manifest.json dist/styles.css \
-   "/Users/walden/Mon Drive/Kikar/Tekos/.obsidian/plugins/popoverText/"
+   "<chemin-du-vault>/.obsidian/plugins/popoverText/"
 ```
 
 Puis redémarrer Obsidian, ou `Reload app without saving` dans la palette.
@@ -58,7 +57,7 @@ Puis redémarrer Obsidian, ou `Reload app without saving` dans la palette.
 ### Vérification
 
 ```bash
-node verify.js "/Users/walden/Mon Drive/Kikar/Tekos/.obsidian/plugins/popoverText"
+node verify.js "<chemin-du-vault>/.obsidian/plugins/popoverText"
 ```
 
 Affiche `PRÊT` si l'installation est cohérente.

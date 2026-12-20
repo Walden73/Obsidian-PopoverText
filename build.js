@@ -101,8 +101,8 @@ function build() {
   const size = (Buffer.byteLength(code) / 1024).toFixed(1);
   console.log('Build OK → dist/main.js (' + size + ' Ko, autonome)');
   console.log('');
-  // Dossier d'installation réel (vault Tekos, nommage personnel conservé)
-  const DEST = '/Users/walden/Mon Drive/Kikar/Tekos/.obsidian/plugins/popoverText';
+  // Dossier d'installation dans votre vault Obsidian
+  const DEST = '<chemin-du-vault>/.obsidian/plugins/popoverText';
   console.log('Installation :');
   for (const f of ['main.js', 'manifest.json', 'styles.css']) {
     const p = path.join(DIST, f);
