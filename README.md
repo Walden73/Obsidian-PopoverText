@@ -79,3 +79,9 @@ Affiche `PRÊT` si l'installation est cohérente.
 Le code source est réparti en modules pour la lisibilité, mais le plugin
 installé est **un seul `main.js` autonome** : Obsidian ne peut pas manquer
 un fichier.
+
+## Tests et licence
+
+- Tests automatiques : `npm test` (ou `node test.js`).
+- Dépôt GitHub : https://github.com/Walden73/Obsidian-PopoverText
+- Licence : **MIT** (voir [LICENSE](LICENSE)) — projet public et gratuit.
