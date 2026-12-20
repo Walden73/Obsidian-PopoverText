@@ -7,7 +7,7 @@
  * d'Obsidian.
  */
 
-const FILE_NAME = 'popovers.json';
+const FILE_NAME = 'data.json';
 const DATA_VERSION = 3;
 
 /* Mise en forme : taille en pixels, interligne en multiple de la taille. */

@@ -656,7 +656,7 @@ module.exports.PopoverPreview = class PopoverPreview {
     this.stopEdit();
 
     // L'affichage reflète immédiatement la saisie et la mise en forme
-    if (this.current && this.current.body) this.current.body.text = value;
+    if (this.current && this.current.body) this.current.body.textContent = value;
     if (this.current && this.current.item) {
       this.current.item.content = value;
       this.current.item.fontSize = style.fontSize;
@@ -674,7 +674,7 @@ module.exports.PopoverPreview = class PopoverPreview {
     const value = this.originalContent;
     const style = Object.assign({}, this.originalStyle);
     this.stopEdit();
-    if (this.current && this.current.body) this.current.body.text = value;
+    if (this.current && this.current.body) this.current.body.textContent = value;
     this.style = style;
     this.applyStyle();
     this.scheduleHide();
@@ -710,7 +710,7 @@ module.exports.PopoverPreview = class PopoverPreview {
   setContent(id, content) {
     if (!this.current || this.current.id !== id) return;
     this.current.item.content = content;
-    if (this.current.body) this.current.body.text = content;
+    if (this.current.body) this.current.body.textContent = content;
   }
 
   /* ---------- Mise en forme (taille + interligne) ---------- */

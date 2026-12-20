@@ -68,6 +68,7 @@ module.exports = class PopoverTextPlugin extends Plugin {
   }
 
   onunload() {
+    clearTimeout(this._changeTimer);
     if (this.annotations) this.annotations.destroy();
   }
 
@@ -153,7 +154,7 @@ module.exports = class PopoverTextPlugin extends Plugin {
 
   /**
  * Retrouve le popover éventuellement posé sur la sélection.
- * Quatre Essays, du plus précis au plus tolérant.
+ * Quatre essais, du plus précis au plus tolérant.
  */
   findItemAt(editor, from, to, file) {
     if (!file) return null;
