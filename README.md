@@ -1,8 +1,12 @@
+<img src="https://raw.githubusercontent.com/Walden73/Obsidian-PopoverText/HEAD/.github/readme/icon.png" width="112" alt="PopoverText">
+
 # PopoverText
 
 **Auteur : FluXart Studio — [www.fluxart.fr](https://www.fluxart.fr)**
 
 Extension Obsidian : transforme une sélection de texte en popover éditable en markdown.
+
+![PopoverText – démo](https://raw.githubusercontent.com/Walden73/Obsidian-PopoverText/HEAD/.github/readme/demo.gif)
 
 ## Fonctionnement
 
